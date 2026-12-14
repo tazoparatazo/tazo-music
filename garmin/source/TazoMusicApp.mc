@@ -92,20 +92,20 @@ class PlayerView extends WatchUi.View {
     }
     function drawHeader(dc) {
         var now = Gregorian.info(Time.now(), Time.FORMAT_SHORT);
-        var dayName = weekdays[now.day_of_week - 1];
-        var dateLabel = now.hour.format("%02d") + ":" + now.min.format("%02d") + "  " + dayName + " " + now.day.format("%02d") + "/" + now.month.format("%02d");
-        textFit(dc, dateLabel, 25, 184, Graphics.FONT_XTINY, 0xFFFFFF);
-        var hrLabel = (heartRate == null ? "--" : heartRate.toString()) + " BPM";
+        var dayName = weekdays[now.day_of_week - 1].substring(0, 1);
+        var dateLabel = now.hour.format("%02d") + ":" + now.min.format("%02d") + " " + dayName + "-" + now.day.format("%02d") + "/" + now.month.format("%02d");
+        textFit(dc, dateLabel, 28, 204, Graphics.FONT_XTINY, 0xFFFFFF);
+        var hrLabel = (heartRate == null ? "--" : heartRate.toString());
         var tempLabel = (airTemperature == null ? "--" : airTemperature.toString()) + "°C";
         dc.setColor(0xFF7D92, Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(108, 44, 4);
-        dc.fillCircle(115, 44, 4);
-        dc.fillPolygon([[104,45],[119,45],[111,53]]);
-        dc.drawText(124, 48, Graphics.FONT_XTINY, hrLabel, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.fillCircle(137, 48, 4);
+        dc.fillCircle(144, 48, 4);
+        dc.fillPolygon([[133,49],[148,49],[140,57]]);
+        dc.drawText(154, 52, Graphics.FONT_XTINY, hrLabel, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
         dc.setColor(0x777586, Graphics.COLOR_TRANSPARENT);
-        dc.drawLine(195, 40, 195, 55);
+        dc.drawLine(200, 44, 200, 59);
         dc.setColor(Config.ACCENT, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(213, 48, Graphics.FONT_XTINY, tempLabel, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.drawText(213, 52, Graphics.FONT_XTINY, tempLabel, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
     }
     function tick() {
         if (!active) { return; }
@@ -226,8 +226,8 @@ class PlayerView extends WatchUi.View {
             dc.fillCircle(195, 138, 28);
             dc.setColor(0x181722, Graphics.COLOR_TRANSPARENT); dc.fillCircle(195, 138, 9);
         }
-        textFit(dc, title, 228, 310, Graphics.FONT_MEDIUM, 0xFFFFFF);
-        textFit(dc, artist, 256, 292, Graphics.FONT_SMALL, 0xB3B1BF);
+        textFit(dc, title, 232, 300, Graphics.FONT_SMALL, 0xFFFFFF);
+        textFit(dc, artist, 258, 292, Graphics.FONT_XTINY, 0xB3B1BF);
         dc.setColor(0x34333E, Graphics.COLOR_TRANSPARENT); dc.fillRoundedRectangle(83, 277, 224, 5, 2);
         if (duration > 0) {
             var w = (224.0 * position / duration).toNumber();
@@ -245,8 +245,9 @@ class PlayerView extends WatchUi.View {
         dc.setColor(0xF2F1F5, Graphics.COLOR_TRANSPARENT);
         dc.fillRectangle(117, 320, 4, 18); dc.fillPolygon([[136,319],[136,339],[121,329]]);
         dc.fillRectangle(269, 320, 4, 18); dc.fillPolygon([[254,319],[254,339],[269,329]]);
-        var footer = (status.equals("SPOTIFY") || status.equals("DEMO")) ? "VOLUME" : status;
-        textFit(dc, footer, 363, 160, Graphics.FONT_XTINY, Config.ACCENT);
+        if (!(status.equals("SPOTIFY") || status.equals("DEMO"))) {
+            textFit(dc, status, 363, 160, Graphics.FONT_XTINY, 0x777586);
+        }
     }
     function drawVolume(dc) {
         textFit(dc, "V O L U M E", 67, 240, Graphics.FONT_SMALL, Config.ACCENT);
