@@ -4,6 +4,10 @@ using Toybox.Graphics;
 using Toybox.Communications;
 using Toybox.Timer;
 using Toybox.Lang;
+using Toybox.Sensor;
+using Toybox.Weather;
+using Toybox.Time;
+using Toybox.Time.Gregorian;
 
 class TazoMusicApp extends Application.AppBase {
     function initialize() { AppBase.initialize(); }
@@ -31,6 +35,10 @@ class PlayerView extends WatchUi.View {
     var timer;
     var seconds = 0;
     var demoIndex = 0;
+    var heartRate = null;
+    var airTemperature = null;
+    var weatherSeconds = 0;
+    var weekdays = ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SAB"];
     var volumeMode = false;
     var volume = 50;
     var volumeSupported = true;
@@ -48,10 +56,56 @@ class PlayerView extends WatchUi.View {
     function onShow() {
         active = true;
         seconds = 0;
+        weatherSeconds = 0;
+        heartRate = null;
+        try {
+            Sensor.setEnabledSensors([Sensor.SENSOR_HEARTRATE]);
+            Sensor.enableSensorEvents(method(:onSensor));
+        } catch (e) { heartRate = null; }
+        updateWeather();
         timer.start(method(:tick), 1000, true);
         if (!demo) { refresh(); }
     }
-    function onHide() { active = false; timer.stop(); }
+    function onHide() {
+        active = false;
+        timer.stop();
+        try {
+            Sensor.enableSensorEvents(null);
+            Sensor.setEnabledSensors([]);
+        } catch (e) {}
+        heartRate = null;
+    }
+    function onSensor(info) {
+        if (!active) { return; }
+        var hr = info.heartRate;
+        heartRate = (hr != null && hr > 0) ? hr : null;
+    }
+    function updateWeather() {
+        airTemperature = null;
+        try {
+            var conditions = Weather.getCurrentConditions();
+            if (conditions != null && conditions.temperature != null) {
+                airTemperature = conditions.temperature.toNumber();
+            }
+        } catch (e) {}
+    }
+    function drawHeader(dc) {
+        var now = Gregorian.info(Time.now(), Time.FORMAT_SHORT);
+        var dayName = weekdays[now.day_of_week - 1];
+        var dateLabel = now.hour.format("%02d") + ":" + now.min.format("%02d") + "  " + dayName + " " + now.day.format("%02d") + "/" + now.month.format("%02d");
+        textFit(dc, dateLabel, 25, 184, Graphics.FONT_XTINY, 0xFFFFFF);
+        var hrLabel = (heartRate == null ? "--" : heartRate.toString()) + " BPM";
+        var tempLabel = (airTemperature == null ? "--" : airTemperature.toString()) + "°C";
+        dc.setColor(0xFF7D92, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(108, 44, 4);
+        dc.fillCircle(115, 44, 4);
+        dc.fillPolygon([[104,45],[119,45],[111,53]]);
+        dc.drawText(124, 48, Graphics.FONT_XTINY, hrLabel, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.setColor(0x777586, Graphics.COLOR_TRANSPARENT);
+        dc.drawLine(195, 40, 195, 55);
+        dc.setColor(Config.ACCENT, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(213, 48, Graphics.FONT_XTINY, tempLabel, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
     function tick() {
         if (!active) { return; }
         if (playing && duration > 0) {
@@ -59,6 +113,8 @@ class PlayerView extends WatchUi.View {
             if (position > duration) { position = duration; }
         }
         seconds += 1;
+        weatherSeconds += 1;
+        if (weatherSeconds >= 60) { weatherSeconds = 0; updateWeather(); }
         if (!demo && seconds >= 15) { seconds = 0; refresh(); }
         WatchUi.requestUpdate();
     }
@@ -95,7 +151,7 @@ class PlayerView extends WatchUi.View {
         artBusy = true; pendingCover = coverUrl;
         try {
             Communications.makeImageRequest(coverUrl, null,
-                {:maxWidth=>156, :maxHeight=>156, :packingFormat=>Communications.PACKING_FORMAT_DEFAULT}, method(:onCover));
+                {:maxWidth=>144, :maxHeight=>144, :packingFormat=>Communications.PACKING_FORMAT_DEFAULT}, method(:onCover));
         } catch (e) { artBusy = false; }
     }
     function onCover(code, data) {
@@ -157,17 +213,17 @@ class PlayerView extends WatchUi.View {
     function onUpdate(dc) {
         dc.setColor(0x000000, 0x000000); dc.clear();
         if (volumeMode) { drawVolume(dc); return; }
-        textFit(dc, "T A Z O   M U S I C", 32, 230, Graphics.FONT_XTINY, Config.ACCENT);
+        drawHeader(dc);
         dc.setColor(0x181722, Graphics.COLOR_TRANSPARENT);
-        dc.fillRoundedRectangle(117, 51, 156, 156, 5);
+        dc.fillRoundedRectangle(123, 66, 144, 144, 5);
         if (art != null) {
             var bitmap = art;
             if (art has :get) { bitmap = art.get(); }
-            if (bitmap != null) { dc.drawBitmap(195 - bitmap.getWidth()/2, 129 - bitmap.getHeight()/2, bitmap); }
+            if (bitmap != null) { dc.drawBitmap(195 - bitmap.getWidth()/2, 138 - bitmap.getHeight()/2, bitmap); }
         } else {
             dc.setColor(Config.ACCENT, Graphics.COLOR_TRANSPARENT);
-            dc.fillCircle(195, 129, 28);
-            dc.setColor(0x181722, Graphics.COLOR_TRANSPARENT); dc.fillCircle(195, 129, 9);
+            dc.fillCircle(195, 138, 28);
+            dc.setColor(0x181722, Graphics.COLOR_TRANSPARENT); dc.fillCircle(195, 138, 9);
         }
         textFit(dc, title, 228, 310, Graphics.FONT_MEDIUM, 0xFFFFFF);
         textFit(dc, artist, 256, 292, Graphics.FONT_SMALL, 0xB3B1BF);
@@ -188,8 +244,8 @@ class PlayerView extends WatchUi.View {
         dc.setColor(0xF2F1F5, Graphics.COLOR_TRANSPARENT);
         dc.fillRectangle(117, 320, 4, 18); dc.fillPolygon([[136,319],[136,339],[121,329]]);
         dc.fillRectangle(269, 320, 4, 18); dc.fillPolygon([[254,319],[254,339],[269,329]]);
-        textFit(dc, "VOLUME", 363, 160, Graphics.FONT_XTINY, Config.ACCENT);
-        textFit(dc, status, 15, 110, Graphics.FONT_XTINY, 0x777586);
+        var footer = (status.equals("SPOTIFY") || status.equals("DEMO")) ? "VOLUME" : status;
+        textFit(dc, footer, 363, 160, Graphics.FONT_XTINY, Config.ACCENT);
     }
     function drawVolume(dc) {
         textFit(dc, "V O L U M E", 67, 240, Graphics.FONT_SMALL, Config.ACCENT);
@@ -241,7 +297,7 @@ class PlayerDelegate extends WatchUi.InputDelegate {
             else { view.command("toggle"); }
             return true;
         }
-        if (p[1] > 50 && p[1] < 272) { view.openSpotify(); return true; }
+        if (p[1] >= 66 && p[1] < 272) { view.openSpotify(); return true; }
         return false;
     }
 }
