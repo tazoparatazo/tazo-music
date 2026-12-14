@@ -4,6 +4,7 @@ using Toybox.Graphics;
 using Toybox.Communications;
 using Toybox.Timer;
 using Toybox.Lang;
+using Toybox.System;
 using Toybox.PersistedContent;
 using Toybox.Sensor;
 using Toybox.Weather;
@@ -119,7 +120,7 @@ class PlayerView extends WatchUi.View {
         if (!demo && seconds >= 15) { seconds = 0; refresh(); }
         WatchUi.requestUpdate();
     }
-    function headers() { return {"Authorization" => "Bearer " + Config.WATCH_TOKEN, "Content-Type" => "application/json"}; }
+    function headers() { return {"Authorization" => "Bearer " + Config.WATCH_TOKEN, "Accept" => "application/json", "Content-Type" => Communications.REQUEST_CONTENT_TYPE_JSON}; }
     function refresh() {
         if (busy || !active) { return; }
         busy = true;
@@ -130,20 +131,53 @@ class PlayerView extends WatchUi.View {
     }
     function onState(code as Lang.Number, data as Lang.Dictionary or Lang.String or Lang.ByteArray or PersistedContent.Iterator or Null) as Void {
         busy = false;
-        if (code != 200 || !(data instanceof Lang.Dictionary)) {
+        System.println("TAZO /state HTTP " + code.toString());
+        if (code != 200) {
             status = code == 429 ? "AGUARDE" : "ERRO " + code.toString();
             playing = false; volumeSupported = false; volume = null;
-        } else if (data["active"] != true) {
-            title = "Nada tocando"; artist = "Abra o Spotify no iPhone";
-            status = "SEM REPRODUÇÃO"; playing = false; position = 0; duration = 0;
-            art = null; coverUrl = ""; trackUrl = ""; volume = null; volumeSupported = false;
+        } else if (data == null) {
+            System.println("TAZO /state response body: null");
+            status = "SEM DADOS 200";
+            artist = "Resposta vazia";
+            playing = false; volumeSupported = false; volume = null;
         } else {
-            title = data["title"]; artist = data["artist"]; playing = data["playing"];
-            position = data["position"]; duration = data["duration"]; trackUrl = data["url"];
-            status = "SPOTIFY";
-            volume = data["volume"]; volumeSupported = data["volumeSupported"] == true;
-            if (!coverUrl.equals(data["cover"])) { coverUrl = data["cover"]; art = null; }
-            requestCover();
+            try {
+                // JSON responses are documented as dictionaries. Read the
+                // expected keys directly, while guarding malformed responses.
+                var payload = data as Lang.Dictionary;
+                if (!payload.hasKey("active")) {
+                    status = "JSON INVÁLIDO";
+                    artist = "Resposta sem estado";
+                    playing = false; volumeSupported = false; volume = null;
+                    System.println("TAZO /state missing active field");
+                } else if (payload["active"] != true) {
+                    title = "Nada tocando"; artist = "Abra o Spotify no iPhone";
+                    status = "SEM REPRODUÇÃO"; playing = false; position = 0; duration = 0;
+                    art = null; coverUrl = ""; trackUrl = ""; volume = null; volumeSupported = false;
+                    System.println("TAZO /state valid: inactive");
+                } else {
+                    title = payload["title"]; artist = payload["artist"]; playing = payload["playing"];
+                    position = payload["position"]; duration = payload["duration"]; trackUrl = payload["url"];
+                    status = "SPOTIFY";
+                    volume = payload["volume"]; volumeSupported = payload["volumeSupported"] == true;
+                    if (!coverUrl.equals(payload["cover"])) { coverUrl = payload["cover"]; art = null; }
+                    System.println("TAZO /state valid: active");
+                    requestCover();
+                }
+            } catch (e) {
+                status = "JSON INVÁLIDO";
+                artist = "Formato inesperado";
+                playing = false; volumeSupported = false; volume = null;
+                if (data instanceof Lang.String) {
+                    status = "TEXTO 200";
+                    System.println("TAZO /state body type: string");
+                } else if (data instanceof Lang.ByteArray) {
+                    status = "BYTES 200";
+                    System.println("TAZO /state body type: bytes");
+                } else {
+                    System.println("TAZO /state unable to read JSON object");
+                }
+            }
         }
         if (active) { WatchUi.requestUpdate(); }
     }
