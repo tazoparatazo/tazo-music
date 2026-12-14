@@ -58,6 +58,8 @@ class PlayerView extends WatchUi.View {
     var artBusy = false;
     var trackUrl = "";
     var busy = false;
+    var stateKnown = false;
+    var retryCooldown = 0;
     var status = "DEMO";
     var timer;
     var seconds = 0;
@@ -116,26 +118,37 @@ class PlayerView extends WatchUi.View {
             if (position > duration) { position = duration; }
         }
         seconds += 1;
+        if (retryCooldown > 0) { retryCooldown -= 1; }
         syncDisplay();
-        if (!demo && seconds >= (displayAwake ? 8 : 30)) { seconds = 0; refresh(); }
+        var interval = displayAwake ? (stateKnown ? 8 : 4) : 30;
+        if (!demo && seconds >= interval && !busy && retryCooldown == 0) { refresh(); }
         if (displayAwake) { WatchUi.requestUpdate(); }
     }
     function headers() { return {"Authorization" => "Bearer " + Config.WATCH_TOKEN, "Accept" => "application/json", "Content-Type" => Communications.REQUEST_CONTENT_TYPE_JSON}; }
     function refresh() {
-        if (busy || !active) { return; }
+        if (busy || !active || retryCooldown > 0) { return; }
+        seconds = 0;
         busy = true;
         try {
             Communications.makeWebRequest(Config.BASE_URL + "/state", null,
                 {:method=>Communications.HTTP_REQUEST_METHOD_GET, :headers=>headers(), :responseType=>Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON}, method(:onState));
-        } catch (e) { busy = false; status = "SEM CONEXÃO"; }
+        } catch (e) { busy = false; stateKnown = false; status = "SEM CONEXÃO"; if (trackUrl.length() == 0) { title = "Sem conexão"; artist = "Abra Garmin Connect"; } WatchUi.requestUpdate(); }
     }
     function onState(code as Lang.Number, data as Lang.Dictionary or Lang.String or Lang.ByteArray or PersistedContent.Iterator or Null) as Void {
         busy = false;
+        stateKnown = false;
+        seconds = 0;
         System.println("TAZO /state HTTP " + code.toString());
         if (code != 200) {
             status = code == 429 ? "AGUARDE" : "ERRO " + code.toString();
+            if (code == 429) { retryCooldown = 60; }
+            if (trackUrl.length() == 0) {
+                title = "Sem conexão";
+                artist = code == -104 || code == -101 || code == -300 ? "Abra Garmin Connect" : (code == 401 ? "Verifique a autorização" : "Falha na sincronização");
+            }
             playing = false; volumeSupported = false; volume = null;
         } else if (data == null) {
+            if (trackUrl.length() == 0) { title = "Sem dados"; }
             System.println("TAZO /state response body: null");
             status = "SEM DADOS 200";
             artist = "Resposta vazia";
@@ -151,6 +164,7 @@ class PlayerView extends WatchUi.View {
                     playing = false; volumeSupported = false; volume = null;
                     System.println("TAZO /state missing active field");
                 } else if (payload["active"] != true) {
+                    stateKnown = true;
                     title = "Nada tocando"; artist = "Abra o Spotify no iPhone";
                     status = "SEM REPRODUÇÃO"; playing = false; position = 0; duration = 0;
                     art = null; coverUrl = ""; trackUrl = ""; volume = null; volumeSupported = false;
@@ -159,12 +173,14 @@ class PlayerView extends WatchUi.View {
                     title = payload["title"]; artist = payload["artist"]; playing = payload["playing"];
                     position = payload["position"]; duration = payload["duration"]; trackUrl = payload["url"];
                     status = "SPOTIFY";
+                    stateKnown = true;
                     volume = payload["volume"]; volumeSupported = payload["volumeSupported"] == true;
                     if (!coverUrl.equals(payload["cover"])) { coverUrl = payload["cover"]; art = cachedCover(coverUrl); }
                     System.println("TAZO /state valid: active");
                     requestCover();
                 }
             } catch (e) {
+                stateKnown = false;
                 status = "JSON INVÁLIDO";
                 artist = "Formato inesperado";
                 playing = false; volumeSupported = false; volume = null;
@@ -343,6 +359,7 @@ class PlayerDelegate extends WatchUi.InputDelegate {
             if (p[1] > 325) { view.toggleVolume(); return true; }
             return false;
         }
+        if (p[1] < 49 && !view.demo) { view.refresh(); return true; }
         if (p[1] >= 366 && p[0] > 120 && p[0] < 270) { view.toggleVolume(); return true; }
         if (p[1] >= 320 && p[1] < 366) {
             if (p[0] < 156) { view.command("previous"); }
