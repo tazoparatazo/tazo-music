@@ -54,6 +54,10 @@ class PlayerView extends WatchUi.View {
     var cacheUrl2 = "";
     var cacheArt1 = null;
     var cacheArt2 = null;
+    var diskCoverUrl = "";
+    var diskCoverExpires = 0;
+    var coverStarted = 0;
+    var stateStarted = 0;
     var displayAwake = true;
     var artBusy = false;
     var trackUrl = "";
@@ -82,6 +86,7 @@ class PlayerView extends WatchUi.View {
         active = true;
         seconds = 0;
         displayAwake = isDisplayAwake();
+        if (!demo) { loadDiskCoverIndex(); }
         timer.start(method(:tick), 1000, true);
         if (!demo) { refresh(); }
     }
@@ -107,6 +112,7 @@ class PlayerView extends WatchUi.View {
         displayAwake = awake;
         if (awake && !demo) {
             seconds = 0;
+            requestCover();
             refresh();
         }
         WatchUi.requestUpdate();
@@ -119,6 +125,7 @@ class PlayerView extends WatchUi.View {
         }
         seconds += 1;
         if (retryCooldown > 0) { retryCooldown -= 1; }
+        if (diskCoverExpires > 0 && Time.now().value() >= diskCoverExpires) { clearDiskCover(); }
         syncDisplay();
         var interval = displayAwake ? (stateKnown ? 8 : 4) : 30;
         if (!demo && seconds >= interval && !busy && retryCooldown == 0) { refresh(); }
@@ -129,6 +136,7 @@ class PlayerView extends WatchUi.View {
         if (busy || !active || retryCooldown > 0) { return; }
         seconds = 0;
         busy = true;
+        stateStarted = System.getTimer();
         try {
             Communications.makeWebRequest(Config.BASE_URL + "/state", null,
                 {:method=>Communications.HTTP_REQUEST_METHOD_GET, :headers=>headers(), :responseType=>Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON}, method(:onState));
@@ -138,7 +146,7 @@ class PlayerView extends WatchUi.View {
         busy = false;
         stateKnown = false;
         seconds = 0;
-        System.println("TAZO /state HTTP " + code.toString());
+        System.println("TAZO /state HTTP " + code.toString() + " in " + (System.getTimer() - stateStarted).toString() + "ms");
         if (code != 200) {
             status = code == 429 ? "AGUARDE" : "ERRO " + code.toString();
             if (code == 429) { retryCooldown = 60; }
@@ -197,10 +205,52 @@ class PlayerView extends WatchUi.View {
         }
         if (active && displayAwake) { WatchUi.requestUpdate(); }
     }
+    function clearDiskCover() {
+        diskCoverUrl = ""; diskCoverExpires = 0;
+        try {
+            Application.Storage.deleteValue("coverUrl");
+            Application.Storage.deleteValue("coverExpires");
+            Application.Storage.deleteValue("coverImage");
+        } catch (e) {}
+    }
+    function loadDiskCoverIndex() {
+        try {
+            var url = Application.Storage.getValue("coverUrl");
+            var expiry = Application.Storage.getValue("coverExpires");
+            if (url instanceof Lang.String && expiry instanceof Lang.Number && expiry > Time.now().value()) {
+                diskCoverUrl = url; diskCoverExpires = expiry;
+            } else { clearDiskCover(); }
+        } catch (e) { clearDiskCover(); }
+    }
+    function saveDiskCover(url as Lang.String, image as Graphics.BitmapReference or WatchUi.BitmapResource) as Void {
+        if (url.equals(diskCoverUrl) && diskCoverExpires > Time.now().value()) { return; }
+        clearDiskCover();
+        try {
+            var expiry = Time.now().value() + 900;
+            Application.Storage.setValue("coverImage", image);
+            Application.Storage.setValue("coverExpires", expiry);
+            Application.Storage.setValue("coverUrl", url);
+            diskCoverUrl = url; diskCoverExpires = expiry;
+        } catch (e) {
+            clearDiskCover();
+            System.println("TAZO cover persistent cache unavailable");
+        }
+    }
     function cachedCover(url) {
         if (url.length() == 0) { return null; }
         if (url.equals(cacheUrl1)) { return cacheArt1; }
         if (url.equals(cacheUrl2)) { return cacheArt2; }
+        if (url.equals(diskCoverUrl) && diskCoverExpires > Time.now().value()) {
+            try {
+                var image = Application.Storage.getValue("coverImage");
+                if (image instanceof Graphics.BitmapReference || image instanceof WatchUi.BitmapResource) {
+                    rememberCover(url, image);
+                    System.println("TAZO cover disk cache hit");
+                    return image;
+                }
+            } catch (e) {}
+            clearDiskCover();
+        }
         return null;
     }
     function rememberCover(url, image) {
@@ -213,6 +263,7 @@ class PlayerView extends WatchUi.View {
         art = cachedCover(coverUrl);
         if (art != null) { return; }
         artBusy = true; pendingCover = coverUrl;
+        coverStarted = System.getTimer();
         try {
             Communications.makeImageRequest(coverUrl, null,
                 {:maxWidth=>196, :maxHeight=>196, :packingFormat=>Communications.PACKING_FORMAT_JPG}, method(:onCover));
@@ -220,9 +271,14 @@ class PlayerView extends WatchUi.View {
     }
     function onCover(code as Lang.Number, data as Graphics.BitmapReference or WatchUi.BitmapResource or Null) as Void {
         artBusy = false;
+        System.println("TAZO cover HTTP " + code.toString() + " in " + (System.getTimer() - coverStarted).toString() + "ms");
         if (code == 200 && data != null) {
             rememberCover(pendingCover, data);
-            if (pendingCover.equals(coverUrl)) { art = data; }
+            if (pendingCover.equals(coverUrl)) {
+                art = data;
+                if (active && displayAwake) { WatchUi.requestUpdate(); }
+                saveDiskCover(pendingCover, data);
+            }
         }
         if (!pendingCover.equals(coverUrl)) { requestCover(); }
         if (active && displayAwake) { WatchUi.requestUpdate(); }
