@@ -6,16 +6,31 @@ using Toybox.Timer;
 using Toybox.Lang;
 using Toybox.System;
 using Toybox.PersistedContent;
-using Toybox.Sensor;
-using Toybox.Weather;
 using Toybox.Time;
 using Toybox.Time.Gregorian;
 
 class TazoMusicApp extends Application.AppBase {
     function initialize() { AppBase.initialize(); }
+    (:glance)
+    function getGlanceView() as [WatchUi.GlanceView] {
+        return [new TazoGlanceView()];
+    }
     function getInitialView() {
         var v = new PlayerView();
         return [v, new PlayerDelegate(v)];
+    }
+}
+
+(:glance)
+class TazoGlanceView extends WatchUi.GlanceView {
+    function initialize() { GlanceView.initialize(); }
+    function onUpdate(dc as Graphics.Dc) as Void {
+        var w = dc.getWidth();
+        var h = dc.getHeight();
+        dc.setColor(0xFFFFFF, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(w / 2, h * 2 / 5, Graphics.FONT_SMALL, "Tazo Music", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.setColor(0xA99AFF, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(w / 2, h * 3 / 4, Graphics.FONT_XTINY, "Abrir player", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 }
 
@@ -37,10 +52,6 @@ class PlayerView extends WatchUi.View {
     var timer;
     var seconds = 0;
     var demoIndex = 0;
-    var heartRate = null;
-    var airTemperature = null;
-    var weatherSeconds = 0;
-    var weekdays = ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SAB"];
     var volumeMode = false;
     var volume = 50;
     var volumeSupported = true;
@@ -58,55 +69,17 @@ class PlayerView extends WatchUi.View {
     function onShow() {
         active = true;
         seconds = 0;
-        weatherSeconds = 0;
-        heartRate = null;
-        try {
-            Sensor.setEnabledSensors([Sensor.SENSOR_HEARTRATE]);
-            Sensor.enableSensorEvents(method(:onSensor));
-        } catch (e) { heartRate = null; }
-        updateWeather();
         timer.start(method(:tick), 1000, true);
         if (!demo) { refresh(); }
     }
     function onHide() {
         active = false;
         timer.stop();
-        try {
-            Sensor.enableSensorEvents(null);
-            Sensor.setEnabledSensors([]);
-        } catch (e) {}
-        heartRate = null;
-    }
-    function onSensor(info as Sensor.Info) as Void {
-        if (!active) { return; }
-        var hr = info.heartRate;
-        heartRate = (hr != null && hr > 0) ? hr : null;
-    }
-    function updateWeather() {
-        airTemperature = null;
-        try {
-            var conditions = Weather.getCurrentConditions();
-            if (conditions != null && conditions.temperature != null) {
-                airTemperature = conditions.temperature.toNumber();
-            }
-        } catch (e) {}
     }
     function drawHeader(dc) {
         var now = Gregorian.info(Time.now(), Time.FORMAT_SHORT);
-        var dayName = weekdays[now.day_of_week - 1].substring(0, 1);
-        var dateLabel = now.hour.format("%02d") + ":" + now.min.format("%02d") + " " + dayName + "-" + now.day.format("%02d") + "/" + now.month.format("%02d");
-        textFit(dc, dateLabel, 28, 204, Graphics.FONT_XTINY, 0xFFFFFF);
-        var hrLabel = (heartRate == null ? "--" : heartRate.toString());
-        var tempLabel = (airTemperature == null ? "--" : airTemperature.toString()) + "°C";
-        dc.setColor(0xFF7D92, Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(137, 48, 4);
-        dc.fillCircle(144, 48, 4);
-        dc.fillPolygon([[133,49],[148,49],[140,57]]);
-        dc.drawText(154, 52, Graphics.FONT_XTINY, hrLabel, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
-        dc.setColor(0x777586, Graphics.COLOR_TRANSPARENT);
-        dc.drawLine(200, 44, 200, 59);
-        dc.setColor(Config.ACCENT, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(213, 52, Graphics.FONT_XTINY, tempLabel, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        var clockLabel = now.hour.format("%02d") + ":" + now.min.format("%02d");
+        textFit(dc, clockLabel, 31, 220, Graphics.FONT_XTINY, 0xFFFFFF);
     }
     function tick() {
         if (!active) { return; }
@@ -115,8 +88,6 @@ class PlayerView extends WatchUi.View {
             if (position > duration) { position = duration; }
         }
         seconds += 1;
-        weatherSeconds += 1;
-        if (weatherSeconds >= 60) { weatherSeconds = 0; updateWeather(); }
         if (!demo && seconds >= 15) { seconds = 0; refresh(); }
         WatchUi.requestUpdate();
     }
@@ -186,7 +157,7 @@ class PlayerView extends WatchUi.View {
         artBusy = true; pendingCover = coverUrl;
         try {
             Communications.makeImageRequest(coverUrl, null,
-                {:maxWidth=>144, :maxHeight=>144, :packingFormat=>Communications.PACKING_FORMAT_DEFAULT}, method(:onCover));
+                {:maxWidth=>196, :maxHeight=>196, :packingFormat=>Communications.PACKING_FORMAT_DEFAULT}, method(:onCover));
         } catch (e) { artBusy = false; }
     }
     function onCover(code as Lang.Number, data as Graphics.BitmapReference or WatchUi.BitmapResource or Null) as Void {
@@ -250,37 +221,37 @@ class PlayerView extends WatchUi.View {
         if (volumeMode) { drawVolume(dc); return; }
         drawHeader(dc);
         dc.setColor(0x181722, Graphics.COLOR_TRANSPARENT);
-        dc.fillRoundedRectangle(123, 66, 144, 144, 5);
+        dc.fillRoundedRectangle(97, 49, 196, 196, 5);
         if (art != null) {
             var bitmap = art;
             if (art has :get) { bitmap = art.get(); }
-            if (bitmap != null) { dc.drawBitmap(195 - bitmap.getWidth()/2, 138 - bitmap.getHeight()/2, bitmap); }
+            if (bitmap != null) { dc.drawBitmap(195 - bitmap.getWidth()/2, 147 - bitmap.getHeight()/2, bitmap); }
         } else {
             dc.setColor(Config.ACCENT, Graphics.COLOR_TRANSPARENT);
-            dc.fillCircle(195, 138, 28);
-            dc.setColor(0x181722, Graphics.COLOR_TRANSPARENT); dc.fillCircle(195, 138, 9);
+            dc.fillCircle(195, 147, 35);
+            dc.setColor(0x181722, Graphics.COLOR_TRANSPARENT); dc.fillCircle(195, 147, 11);
         }
-        textFit(dc, title, 232, 300, Graphics.FONT_SMALL, 0xFFFFFF);
-        textFit(dc, artist, 258, 292, Graphics.FONT_XTINY, 0xB3B1BF);
-        dc.setColor(0x34333E, Graphics.COLOR_TRANSPARENT); dc.fillRoundedRectangle(83, 277, 224, 5, 2);
+        textFit(dc, title, 257, 290, Graphics.FONT_XTINY, 0xDCDCE4);
+        textFit(dc, artist, 277, 270, Graphics.FONT_XTINY, 0x9997A5);
+        dc.setColor(0x34333E, Graphics.COLOR_TRANSPARENT); dc.fillRoundedRectangle(83, 294, 224, 5, 2);
         if (duration > 0) {
             var w = (224.0 * position / duration).toNumber();
             if (w > 224) { w = 224; } if (w < 0) { w = 0; }
-            dc.setColor(Config.ACCENT, Graphics.COLOR_TRANSPARENT); if (w > 0) { dc.fillRoundedRectangle(83, 277, w, 5, 2); }
-            dc.fillCircle(83+w, 279, 4);
+            dc.setColor(Config.ACCENT, Graphics.COLOR_TRANSPARENT); if (w > 0) { dc.fillRoundedRectangle(83, 294, w, 5, 2); }
+            dc.fillCircle(83+w, 296, 4);
         }
         dc.setColor(0xAAA8B5, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(83, 286, Graphics.FONT_XTINY, timeLabel(position), Graphics.TEXT_JUSTIFY_LEFT);
-        dc.drawText(307, 286, Graphics.FONT_XTINY, timeLabel(duration), Graphics.TEXT_JUSTIFY_RIGHT);
-        dc.setColor(Config.ACCENT, Graphics.COLOR_TRANSPARENT); dc.fillCircle(195, 329, 26);
+        dc.drawText(83, 302, Graphics.FONT_XTINY, timeLabel(position), Graphics.TEXT_JUSTIFY_LEFT);
+        dc.drawText(307, 302, Graphics.FONT_XTINY, timeLabel(duration), Graphics.TEXT_JUSTIFY_RIGHT);
+        dc.setColor(Config.ACCENT, Graphics.COLOR_TRANSPARENT); dc.fillCircle(195, 342, 23);
         dc.setColor(0x13121C, Graphics.COLOR_TRANSPARENT);
-        if (playing) { dc.fillRoundedRectangle(185, 318, 7, 22, 2); dc.fillRoundedRectangle(198, 318, 7, 22, 2); }
-        else { dc.fillPolygon([[188,317],[188,341],[207,329]]); }
+        if (playing) { dc.fillRoundedRectangle(185, 332, 7, 20, 2); dc.fillRoundedRectangle(198, 332, 7, 20, 2); }
+        else { dc.fillPolygon([[188,331],[188,353],[207,342]]); }
         dc.setColor(0xF2F1F5, Graphics.COLOR_TRANSPARENT);
-        dc.fillRectangle(117, 320, 4, 18); dc.fillPolygon([[136,319],[136,339],[121,329]]);
-        dc.fillRectangle(269, 320, 4, 18); dc.fillPolygon([[254,319],[254,339],[269,329]]);
+        dc.fillRectangle(124, 333, 4, 18); dc.fillPolygon([[143,332],[143,352],[128,342]]);
+        dc.fillRectangle(262, 333, 4, 18); dc.fillPolygon([[247,332],[247,352],[262,342]]);
         if (!(status.equals("SPOTIFY") || status.equals("DEMO"))) {
-            textFit(dc, status, 363, 160, Graphics.FONT_XTINY, 0x777586);
+            textFit(dc, status, 373, 135, Graphics.FONT_XTINY, 0x777586);
         }
     }
     function drawVolume(dc) {
@@ -326,14 +297,14 @@ class PlayerDelegate extends WatchUi.InputDelegate {
             if (p[1] > 325) { view.toggleVolume(); return true; }
             return false;
         }
-        if (p[1] >= 356 && p[0] > 120 && p[0] < 270) { view.toggleVolume(); return true; }
-        if (p[1] > 307 && p[1] < 356) {
+        if (p[1] >= 366 && p[0] > 120 && p[0] < 270) { view.toggleVolume(); return true; }
+        if (p[1] >= 320 && p[1] < 366) {
             if (p[0] < 156) { view.command("previous"); }
             else if (p[0] > 234) { view.command("next"); }
             else { view.command("toggle"); }
             return true;
         }
-        if (p[1] >= 66 && p[1] < 272) { view.openSpotify(); return true; }
+        if (p[1] >= 49 && p[1] < 288) { view.openSpotify(); return true; }
         return false;
     }
 }
