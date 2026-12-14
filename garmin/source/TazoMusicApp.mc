@@ -4,6 +4,7 @@ using Toybox.Graphics;
 using Toybox.Communications;
 using Toybox.Timer;
 using Toybox.Lang;
+using Toybox.PersistedContent;
 using Toybox.Sensor;
 using Toybox.Weather;
 using Toybox.Time;
@@ -75,7 +76,7 @@ class PlayerView extends WatchUi.View {
         } catch (e) {}
         heartRate = null;
     }
-    function onSensor(info) {
+    function onSensor(info as Sensor.Info) as Void {
         if (!active) { return; }
         var hr = info.heartRate;
         heartRate = (hr != null && hr > 0) ? hr : null;
@@ -127,9 +128,9 @@ class PlayerView extends WatchUi.View {
                 {:method=>Communications.HTTP_REQUEST_METHOD_GET, :headers=>headers(), :responseType=>Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON}, method(:onState));
         } catch (e) { busy = false; status = "SEM CONEXÃO"; }
     }
-    function onState(code, data) {
+    function onState(code as Lang.Number, data as Lang.Dictionary or Lang.String or Lang.ByteArray or PersistedContent.Iterator or Null) as Void {
         busy = false;
-        if (code != 200 || data == null) {
+        if (code != 200 || !(data instanceof Lang.Dictionary)) {
             status = code == 429 ? "AGUARDE" : "ERRO " + code.toString();
             playing = false; volumeSupported = false; volume = null;
         } else if (data["active"] != true) {
@@ -154,7 +155,7 @@ class PlayerView extends WatchUi.View {
                 {:maxWidth=>144, :maxHeight=>144, :packingFormat=>Communications.PACKING_FORMAT_DEFAULT}, method(:onCover));
         } catch (e) { artBusy = false; }
     }
-    function onCover(code, data) {
+    function onCover(code as Lang.Number, data as Graphics.BitmapReference or WatchUi.BitmapResource or Null) as Void {
         artBusy = false;
         if (code == 200 && data != null && pendingCover.equals(coverUrl)) { art = data; }
         else if (!pendingCover.equals(coverUrl)) { requestCover(); }
@@ -189,7 +190,7 @@ class PlayerView extends WatchUi.View {
                 {:method=>Communications.HTTP_REQUEST_METHOD_POST, :headers=>headers(), :responseType=>Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON}, method(:onCommand));
         } catch (e) { busy = false; status = "SEM CONEXÃO"; WatchUi.requestUpdate(); }
     }
-    function onCommand(code, data) {
+    function onCommand(code as Lang.Number, data as Lang.Dictionary or Lang.String or Lang.ByteArray or PersistedContent.Iterator or Null) as Void {
         busy = false;
         if (code == 200) { refresh(); }
         else { status = "ERRO " + code.toString(); if (volumeMode) { volumeMessage = code == 409 ? "Volume indisponível" : "Comando não aceito"; } WatchUi.requestUpdate(); }
