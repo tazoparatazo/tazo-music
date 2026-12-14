@@ -1,0 +1,1 @@
+{"name":"tazo-music-worker","private":true,"type":"module","scripts":{"deploy":"wrangler deploy","auth":"node scripts/authorize.mjs","test":"node --test"},"devDependencies":{"wrangler":"^4.0.0"}}

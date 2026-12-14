@@ -1,0 +1,6 @@
+// Local configuration. Keep credentials out of version control.
+module Config {
+    const BASE_URL = ""; // https://tazo-music.YOUR-SUBDOMAIN.workers.dev (no final slash)
+    const WATCH_TOKEN = "";
+    const ACCENT = 0xA99AFF;
+}
