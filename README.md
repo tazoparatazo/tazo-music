@@ -1,6 +1,10 @@
 # Tazo Music · Garmin Forerunner 165 / 165 Music
 
-MVP v0.2 de controle remoto pessoal do Spotify, com interface AMOLED 390×390, capa quadrada, título, artista, progresso, controles físicos e tela de volume. O áudio continua no iPhone ou dispositivo Spotify Connect ativo. Não faz streaming no relógio.
+MVP v0.3 de controle remoto pessoal do Spotify, com interface AMOLED 390×390, capa quadrada, título, artista, progresso, controles físicos e tela de volume. O áudio continua no iPhone ou dispositivo Spotify Connect ativo. Não faz streaming no relógio.
+
+## Cabeçalho do player (v0.3)
+
+Hora local em 24h, dia da semana e data, frequência cardíaca do sensor do relógio (eventos de 1 Hz enquanto o player está visível) e temperatura externa em °C obtida do cache de clima Garmin. A temperatura não é uma leitura de termômetro interno e depende da sincronização do Garmin Connect. Sem dados disponíveis, a interface mostra `--`. Não envia frequência cardíaca ou clima ao Worker; esses dados ficam no relógio. O sensor é desativado quando a tela é fechada. Teste de compilação e hardware pendentes.
 
 ## Teste demo
 
