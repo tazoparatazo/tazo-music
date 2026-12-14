@@ -12,7 +12,7 @@ using Toybox.Time.Gregorian;
 class TazoMusicApp extends Application.AppBase {
     function initialize() { AppBase.initialize(); }
     (:glance)
-    function getGlanceView() as [WatchUi.GlanceView] {
+    function getGlanceView() as [WatchUi.GlanceView] or [WatchUi.GlanceView, WatchUi.GlanceViewDelegate] or Null {
         return [new TazoGlanceView()];
     }
     function getInitialView() {
