@@ -10,6 +10,10 @@ using Toybox.Time;
 using Toybox.Time.Gregorian;
 
 class TazoMusicApp extends Application.AppBase {
+    var playerView = null;
+    function onDisplayModeChanged() as Void {
+        if (playerView != null) { playerView.syncDisplay(); }
+    }
     function initialize() { AppBase.initialize(); }
     (:glance)
     function getGlanceView() as [WatchUi.GlanceView] or [WatchUi.GlanceView, WatchUi.GlanceViewDelegate] or Null {
@@ -17,6 +21,7 @@ class TazoMusicApp extends Application.AppBase {
     }
     function getInitialView() {
         var v = new PlayerView();
+        playerView = v;
         return [v, new PlayerDelegate(v)];
     }
 }
@@ -45,6 +50,11 @@ class PlayerView extends WatchUi.View {
     var art = null;
     var coverUrl = "";
     var pendingCover = "";
+    var cacheUrl1 = "";
+    var cacheUrl2 = "";
+    var cacheArt1 = null;
+    var cacheArt2 = null;
+    var displayAwake = true;
     var artBusy = false;
     var trackUrl = "";
     var busy = false;
@@ -69,6 +79,7 @@ class PlayerView extends WatchUi.View {
     function onShow() {
         active = true;
         seconds = 0;
+        displayAwake = isDisplayAwake();
         timer.start(method(:tick), 1000, true);
         if (!demo) { refresh(); }
     }
@@ -81,6 +92,23 @@ class PlayerView extends WatchUi.View {
         var clockLabel = now.hour.format("%02d") + ":" + now.min.format("%02d");
         textFit(dc, clockLabel, 31, 220, Graphics.FONT_XTINY, 0xFFFFFF);
     }
+    function isDisplayAwake() {
+        if (System has :getDisplayMode) {
+            return System.getDisplayMode() == System.DISPLAY_MODE_HIGH_POWER;
+        }
+        return true;
+    }
+    function syncDisplay() {
+        if (!active) { return; }
+        var awake = isDisplayAwake();
+        if (awake == displayAwake) { return; }
+        displayAwake = awake;
+        if (awake && !demo) {
+            seconds = 0;
+            refresh();
+        }
+        WatchUi.requestUpdate();
+    }
     function tick() {
         if (!active) { return; }
         if (playing && duration > 0) {
@@ -88,8 +116,9 @@ class PlayerView extends WatchUi.View {
             if (position > duration) { position = duration; }
         }
         seconds += 1;
-        if (!demo && seconds >= 15) { seconds = 0; refresh(); }
-        WatchUi.requestUpdate();
+        syncDisplay();
+        if (!demo && seconds >= (displayAwake ? 8 : 30)) { seconds = 0; refresh(); }
+        if (displayAwake) { WatchUi.requestUpdate(); }
     }
     function headers() { return {"Authorization" => "Bearer " + Config.WATCH_TOKEN, "Accept" => "application/json", "Content-Type" => Communications.REQUEST_CONTENT_TYPE_JSON}; }
     function refresh() {
@@ -131,7 +160,7 @@ class PlayerView extends WatchUi.View {
                     position = payload["position"]; duration = payload["duration"]; trackUrl = payload["url"];
                     status = "SPOTIFY";
                     volume = payload["volume"]; volumeSupported = payload["volumeSupported"] == true;
-                    if (!coverUrl.equals(payload["cover"])) { coverUrl = payload["cover"]; art = null; }
+                    if (!coverUrl.equals(payload["cover"])) { coverUrl = payload["cover"]; art = cachedCover(coverUrl); }
                     System.println("TAZO /state valid: active");
                     requestCover();
                 }
@@ -150,21 +179,37 @@ class PlayerView extends WatchUi.View {
                 }
             }
         }
-        if (active) { WatchUi.requestUpdate(); }
+        if (active && displayAwake) { WatchUi.requestUpdate(); }
+    }
+    function cachedCover(url) {
+        if (url.length() == 0) { return null; }
+        if (url.equals(cacheUrl1)) { return cacheArt1; }
+        if (url.equals(cacheUrl2)) { return cacheArt2; }
+        return null;
+    }
+    function rememberCover(url, image) {
+        if (url.equals(cacheUrl1)) { cacheArt1 = image; return; }
+        cacheUrl2 = cacheUrl1; cacheArt2 = cacheArt1;
+        cacheUrl1 = url; cacheArt1 = image;
     }
     function requestCover() {
-        if (artBusy || art != null || coverUrl.length() == 0 || !active) { return; }
+        if (artBusy || art != null || coverUrl.length() == 0 || !active || !displayAwake) { return; }
+        art = cachedCover(coverUrl);
+        if (art != null) { return; }
         artBusy = true; pendingCover = coverUrl;
         try {
             Communications.makeImageRequest(coverUrl, null,
-                {:maxWidth=>196, :maxHeight=>196, :packingFormat=>Communications.PACKING_FORMAT_DEFAULT}, method(:onCover));
+                {:maxWidth=>196, :maxHeight=>196, :packingFormat=>Communications.PACKING_FORMAT_JPG}, method(:onCover));
         } catch (e) { artBusy = false; }
     }
     function onCover(code as Lang.Number, data as Graphics.BitmapReference or WatchUi.BitmapResource or Null) as Void {
         artBusy = false;
-        if (code == 200 && data != null && pendingCover.equals(coverUrl)) { art = data; }
-        else if (!pendingCover.equals(coverUrl)) { requestCover(); }
-        if (active) { WatchUi.requestUpdate(); }
+        if (code == 200 && data != null) {
+            rememberCover(pendingCover, data);
+            if (pendingCover.equals(coverUrl)) { art = data; }
+        }
+        if (!pendingCover.equals(coverUrl)) { requestCover(); }
+        if (active && displayAwake) { WatchUi.requestUpdate(); }
     }
     function toggleVolume() { volumeMode = !volumeMode; volumeMessage = ""; WatchUi.requestUpdate(); }
     function changeVolume(direction) {
@@ -218,6 +263,7 @@ class PlayerView extends WatchUi.View {
     }
     function onUpdate(dc) {
         dc.setColor(0x000000, 0x000000); dc.clear();
+        if (!isDisplayAwake()) { return; }
         if (volumeMode) { drawVolume(dc); return; }
         drawHeader(dc);
         dc.setColor(0x181722, Graphics.COLOR_TRANSPARENT);
